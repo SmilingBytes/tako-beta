@@ -9,7 +9,8 @@ reviewed, tested code — with you in control.**
 
 ![The dashboard, moving: who works on what, and what waits for you](docs/clips/dashboard.webp)
 
-<!-- The demo page gets its link here. -->
+**[Try Tako in your browser](https://smilingbytes.github.io/tako-beta/).** Nothing to install: watch the agents of a made-up
+shop, answer their questions and approve a merge.
 
 This beta is by invitation. You need the token that came with yours. Please keep it to yourself.
 
