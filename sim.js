@@ -7,7 +7,7 @@ const SIM = (() => {
   const agent = Object.fromEntries(AGENTS.map(a => [a.id, a]));
   let S, hooks = { event() {}, change() {} };
   // What the settings say. The screens fill these in.
-  const rules = { ask: () => 'merge', max: () => CFG.max, profile: () => 'balanced', flow: (t, p) => WORKFLOWS[TYPES[t.type].flow][p], after() {} };
+  const rules = { ask: () => 'merge', max: () => CFG.max, profile: () => 'balanced', flowId: (t, ws) => t.own?.flow?.[ws] && WORKFLOWS[t.own.flow[ws]] ? t.own.flow[ws] : TYPES[t.type].flow, flow: (t, p, ws) => WORKFLOWS[rules.flowId(t, ws)][p], after() {} };
   const workOf = tr => WORK[tr.task.work][tr.ws] || Object.values(WORK[tr.task.work])[0], isBuild = s => s.name === 'Build' || s.name === 'Fix';
 
   // The same "random" numbers on every visit, so the pictures and the page agree.
@@ -72,11 +72,15 @@ const SIM = (() => {
   const log = (s, step, at) => { s.steps.push({ id: ++S.ids, at, k: step[0], a: step.slice(1) }); s.last = at; };
   const busy = id => S.tasks.reduce((n, t) => n + t.tracks.filter(tr => tr.cur && tr.cur.agent === id && tr.cur.state !== 'done').length, 0);
   const who = role => AGENTS.filter(a => a.role === role && !a.off).sort((a, b) => a.rank - b.rank).map(a => a.id), first = role => who(role)[0] || who('lead')[0] || 'lead';
+  // The other tasks an agent has in its hands. It takes no more than its sessions allow, and one less while a show plays.
+  const hands = (id, t) => S.tasks.filter(x => x !== t && x.tracks.some(tr => tr.cur && tr.cur.agent === id && tr.cur.state !== 'done')).length;
+  const room = (id, t) => hands(id, t) < (S.fast && S.fast !== t.key ? 1 : agent[id].live);
+  const free = (role, t) => who(role).find(id => room(id, t)) || (who(role).length ? null : first(role));
   const pick = role => { const l = who(role); return l.find(id => !busy(id)) || l.find(id => busy(id) < agent[id].live) || first(role); };
 
   function startStage(tr, i, at, again) {
     const before = tr.stages[i - 1], st = tr.stages[i];
-    const who = again && st.agent ? st.agent : st.joined && before.agent ? before.agent : pick(st.role);
+    const who = again && st.agent ? st.agent : st.joined && before.agent ? before.agent : S.live && free(st.role, tr.task) || pick(st.role);
     Object.assign(st, { agent: who, state: 'run', start: at, end: 0, tries: st.tries + 1 });
     tr.at = i; tr.cur = st; tr.script = stageScript(tr, st.name, tr.again); tr.i = 0; tr.next = at + 900 * PACE;
     const s = session(tr.task, tr.ws, who, at); Object.assign(s, { state: 'run', stage: st.name, doing: 'Reading the task', end: 0 }); tr.session = s;
@@ -86,6 +90,7 @@ const SIM = (() => {
     else emit({ at, kind: 'stage', agent: who, task: tr.task, ws: tr.ws, stage: st.name });
   }
 
+  const nextNo = () => S.tasks.reduce((n, t) => Math.max(n, t.no), 0) + 1;
   function need(n) { S.needs.push({ id: ++S.ids, ...n }); S.needs.sort((a, b) => a.at - b.at); }
 
   // ---- one step of a track
@@ -115,7 +120,7 @@ const SIM = (() => {
       need({ kind: 'question', q: a[0], task: t, ws: tr.ws, agent: s.agent, tr, at }); ev({ kind: 'question', text: QUESTIONS[a[0]].text });
     } else if (k === 'done') return finish(tr, a[0], at);
     const next = tr.extra[0] || tr.script[tr.i];
-    tr.next = at + (next ? (cost[next[0]] || 1) * (.75 + rnd() * .6) * 1000 * PACE * (S.fast === t.key ? .13 : t.mine ? .6 : 1) : 0);
+    tr.next = at + (next ? (cost[next[0]] || 1) * (.75 + rnd() * .6) * 1000 * PACE * (S.fast === t.key ? S.slow ? .9 : .13 : t.mine ? .6 : 1) : 0);
   }
 
   function finish(tr, text, at) {
@@ -141,8 +146,8 @@ const SIM = (() => {
     return { no, key: `${S.key}-${no}`, title, type, priority, work, workspaces: ws, goal, criteria, met: 0, state: 'backlog', tracks: [], commits: [], created: Date.now(), ...x };
   }
   function start(t, at) {
-    t.state = 'run'; t.started = at; t.profile = S.live ? rules.profile(t) : 'balanced'; const graph = rules.flow(t, t.profile); t.flow = WORKFLOWS[TYPES[t.type].flow].name;
-    t.tracks = t.workspaces.map(ws => ({ task: t, ws, at: 0, stages: graph.map(([name, role, joined]) => ({ name, role, joined, state: 'todo', tries: 0 })), edits: [], extra: [], i: 0 }));
+    t.state = 'run'; t.started = at; t.profile = S.live ? rules.profile(t) : 'balanced'; t.flow = WORKFLOWS[rules.flowId(t, t.workspaces[0])].name;
+    t.tracks = t.workspaces.map(ws => ({ task: t, ws, at: 0, flow: WORKFLOWS[rules.flowId(t, ws)].name, stages: rules.flow(t, t.profile, ws).map(([name, role, joined]) => ({ name, role, joined, state: 'todo', tries: 0 })), edits: [], extra: [], i: 0 }));
     emit({ at, kind: 'start', agent: 'tako', task: t });
     t.tracks.forEach((tr, i) => startStage(tr, 0, at + i * 400));
   }
@@ -163,9 +168,9 @@ const SIM = (() => {
     });
   }
 
-  function fresh() {
+  function fresh(calmer) {
     seed = 7; const now = Date.now();
-    S = { key: 'BOOK', ids: 0, tasks: [], sessions: [], events: [], needs: [], decided: [], live: false, paused: false, tokens: 2.1e6, time: 3.25 * 60 * MIN, week: 13, last: now, begun: now, queueAt: now + 6000, later: 0 };
+    S = { key: 'BOOK', ids: 0, tasks: [], sessions: [], events: [], needs: [], decided: [], live: false, calm: !!calmer, paused: false, tokens: 2.1e6, time: 3.25 * 60 * MIN, more: true, week: 13, last: now, begun: now, queueAt: now + 6000, later: 0 };
     DONE.forEach((title, i) => S.tasks.push(makeTask([i + 1, title, /^(Fix|Stop|Round)/.test(title) ? 'bug' : 'feature', 3, 'small', [i % 4 === 1 ? 'web' : 'api'], title + '.', [title + '.']], { state: 'done', met: 1, doneAt: now - (DONE_DAYS[i] * 24 * 60 + 56 + i * 7) * MIN })));
     TASKS.forEach(t => S.tasks.push(makeTask(t)));
     const T = n => S.tasks.find(t => t.no === n);
@@ -174,7 +179,7 @@ const SIM = (() => {
     rewind(T(15), 52, [[4, 5]]); shift(T(15), 35); S.needs.find(n => n.q).at = now - 35 * MIN;
     rewind(T(16), 41, [[3, 4], [2, 10]]);
     rewind(T(17), 9, [[0, 3], [0, 2]]);
-    rewind(T(19), 2, [[0, 2]]); rewind(T(20), 1, [[0, 1]]);
+    if (!calmer) { rewind(T(19), 21, [[2, 4]]); rewind(T(20), 13, [[1, 1]]); }
     const t = T(18); t.state = 'asks'; t.started = now - 36 * MIN; const w = session(t, null, 'writer', t.started);
     [['stage', 'Write the task', null, 'Email customers a receipt after they pay'], ['bash', "grep -rn 'mail' shop | head -3; git ls-files shop", ['shop/auth.py', 'shop/books.py', 'shop/cart.py', 'shop/orders.py']], ['say', "Nothing here sends mail yet, so I can't tell who sends the receipt. I'll ask."], ['question', 'sender']].forEach((s, i) => log(w, s, t.started + i * 12000));
     Object.assign(w, { state: 'wait', doing: 'Asks: ' + QUESTIONS.sender.text, stage: 'Write' });
@@ -193,6 +198,9 @@ const SIM = (() => {
     t.tracks.forEach(tr => tr.stages.forEach(st => { st.start = f(st.start); st.end = f(st.end); }));
   }
 
+  // Takes a small task that was done long ago off the board, so that the page doesn't grow for ever.
+  function forget(t) { S.tasks = S.tasks.filter(x => x !== t); S.sessions = S.sessions.filter(s => s.task !== t); S.events = S.events.filter(e => e.task !== t); }
+
   // ---- the clock
   function tick() {
     const now = Date.now(), d = Math.min(now - S.last, 2000), slept = now - S.last - d; S.last = now; let moved = false;
@@ -207,15 +215,15 @@ const SIM = (() => {
       if (t.state === 'run') for (const tr of t.tracks) {
         if (tr.done || tr.wait) continue;
         S.time += d;
-        if (tr.goes) { if (now > tr.goes) { tr.goes = 0; startStage(tr, tr.at + 1, now); moved = true; } } else if (now > tr.next) { play(tr, now); moved = true; }
+        if (tr.goes) { if (now > tr.goes && tr.back0) { if (room(tr.back0[0], t)) { const go = tr.back0[1]; tr.back0 = null; tr.goes = 0; go(now); } else tr.goes = now + 900; moved = true; } else if (now > tr.goes) { const nx = tr.stages[tr.at + 1]; if (!nx.joined && !free(nx.role, t)) { tr.goes = now + 900; tr.holds = first(nx.role); tr.session.doing = `${nx.name} waits for ${agent[tr.holds].name}`; } else { tr.goes = 0; tr.holds = null; startStage(tr, tr.at + 1, now); } moved = true; } } else if (now > tr.next) { play(tr, now); moved = true; }
       }
     }
     if (now > S.queueAt) {
       S.queueAt = now + 5000;
-      const run = S.tasks.filter(t => t.state === 'run').length, free = t => { while (t.after && /done|archived/.test(t.after.state)) t.after = t.waits?.shift(); return !t.after; }, queue = S.tasks.filter(t => t.state === 'queue').sort((a, b) => (b.mine || 0) - (a.mine || 0) || a.priority - b.priority);
-      const next = queue.find(free);
+      const run = S.tasks.filter(t => t.state === 'run').length, ready = t => { while (t.after && /done|archived/.test(t.after.state)) t.after = t.waits?.shift(); return !t.after; }, queue = S.tasks.filter(t => t.state === 'queue').sort((a, b) => (b.mine || 0) - (a.mine || 0) || a.priority - b.priority);
+      const next = queue.find(t => ready(t) && (S.fast !== t.key ? !S.calm && t.workspaces.every(w => free(rules.flow(t, rules.profile(t), w)[0][1], t)) : true));
       if (next && (run < rules.max() || S.fast === next.key)) { start(next, now); moved = true; }
-      else if (!next && run < 3 && S.later < LATER.length) { const [title, type, work, ws] = LATER[S.later++]; S.tasks.push(makeTask([S.tasks.length + 1, title, type, 4, work, ws, title + '.', [title + '.']], { state: 'queue' })); moved = true; }
+      else if (!S.calm && S.more && !queue.some(ready) && run < rules.max()) { const [title, type, work, ws] = LATER[S.later++ % LATER.length], old = S.tasks.find(t => t.title === title); if (old && old.state === 'done') forget(old); if (!old || old.state === 'done') S.tasks.push(makeTask([nextNo(), title, type, 4, work, ws, title + '.', [title + '.']], { state: 'queue', own: { ask: 'stuck' } })); moved = true; }
     }
     if (moved) hooks.change();
   }
@@ -228,7 +236,9 @@ const SIM = (() => {
     tr.stages.forEach((s, j) => { if (j >= i) s.state = 'todo'; }); tr.done = tr.wait = false; tr.back = { from: x.stage, note }; t.state = 'run';
     const w = workOf(tr), file = w.code[0];
     tr.again = { say: x.say, file, diff: x.diff, commit: x.commit, built: x.built };
-    startStage(tr, i, now, { from, note });
+    const dev = tr.stages[i].agent || first(tr.stages[i].role), go = at => startStage(tr, i, at, { from, note });
+    if (room(dev, t)) return go(now);
+    tr.at = Math.max(0, i - 1); tr.cur = tr.stages[tr.at]; tr.cur.state = 'done'; tr.goes = now + 900; tr.back0 = [dev, go]; tr.session.doing = `Sent back. Waits for ${agent[dev].name}`;
   }
   function answer(n, text, then) {
     const now = Date.now(), t = n.task; settle(n, text); you({ kind: 'answer', to: n.agent, task: t, ws: n.ws, text, about: QUESTIONS[n.q].text });
@@ -265,10 +275,11 @@ const SIM = (() => {
   function queue(t) { t.state = 'queue'; S.queueAt = Math.min(S.queueAt, Date.now() + 2500); you({ kind: 'queued', task: t }); hooks.change(); }
   function unqueue(t) { t.state = 'backlog'; hooks.change(); }
   // A task that came in from outside, such as an issue.
-  function bring([title, type, ws], from, skip) { const t = makeTask([S.tasks.length + 1, title, type, 3, 'small', ws.filter(w => WORKSPACES[w]).length ? ws.filter(w => WORKSPACES[w]) : [Object.keys(WORKSPACES)[0]], title + '.', [title + '.']], { state: skip ? 'queue' : 'backlog', from }); S.tasks.push(t); emit({ at: Date.now(), kind: 'came', agent: 'tako', task: t, text: from }); hooks.change(); return t; }
+  function bring([title, type, ws], from, skip) { const t = makeTask([nextNo(), title, type, 3, 'small', ws.filter(w => WORKSPACES[w]).length ? ws.filter(w => WORKSPACES[w]) : [Object.keys(WORKSPACES)[0]], title + '.', [title + '.']], { state: skip ? 'queue' : 'backlog', from }); S.tasks.push(t); emit({ at: Date.now(), kind: 'came', agent: 'tako', task: t, text: from }); hooks.change(); return t; }
   function handIn(text, o = {}) {
-    const now = Date.now(), line = text.trim().split('\n')[0].replace(/[.!]+$/, '').slice(0, 72), no = S.tasks.length + 1;
-    const t = makeTask([no, line[0].toUpperCase() + line.slice(1), o.type || (/\b(fix|bug|broken|wrong|crash)/i.test(text) ? 'bug' : 'feature'), o.pri ?? 2, 'yours', o.ws?.length ? o.ws : [WORKSPACES.web ? 'web' : Object.keys(WORKSPACES)[0]], text.trim().slice(0, 400), ['It does what the request says.', 'What worked before still works.']], { state: 'writing', mine: 1, started: now, writeAt: now + (S.fast ? 2600 : 5200), own: { profile: o.profile, ask: o.ask }, waits: (o.waits || []).slice() }); t.after = t.waits.shift();
+    const now = Date.now(), line = text.trim().split('\n')[0].replace(/[.!]+$/, '').slice(0, 72), no = nextNo();
+    const known = o.work && WORK[o.work].words;
+    const t = makeTask([no, line[0].toUpperCase() + line.slice(1), o.type || (/\b(fix|bug|broken|wrong|crash)/i.test(text) ? 'bug' : 'feature'), o.pri ?? 2, known ? o.work : 'yours', o.ws?.length ? o.ws : [WORKSPACES.web ? 'web' : Object.keys(WORKSPACES)[0]], known ? known[0] : text.trim().slice(0, 400), known ? known[1] : ['It does what the request says.', 'What worked before still works.']], { by: { type: o.type ? 'you' : 'ai', pri: o.pri != null ? 'you' : 'ai', ws: o.ws?.length ? 'you' : 'ai' }, state: 'writing', mine: 1, started: now, writeAt: now + (S.fast ? 2600 : 5200), own: { profile: o.profile, ask: o.ask }, waits: (o.waits || []).slice() }); t.after = t.waits.shift();
     if (S.fast) S.fast = t.key;
     S.tasks.push(t); const w = session(t, null, 'writer', now); log(w, ['stage', 'Write the task', 'you', text.trim().slice(0, 400)], now); log(w, ['read', 'README.md', 12], now + 1); Object.assign(w, { doing: 'Reading your request', stage: 'Write' });
     you({ kind: 'asked', to: 'writer', task: t, text: text.trim().slice(0, 400) });
@@ -287,7 +298,7 @@ const SIM = (() => {
     const now = Date.now(), n = S.needs.find(n => n.kind === 'question' && n.task === s.task && n.agent === s.agent);
     if (n) { const i = QUESTIONS[n.q].options.findIndex(o => o[0].toLowerCase().startsWith(text.toLowerCase().slice(0, 3))); return answer(n, text, i >= 0 ? QUESTIONS[n.q].options[i][1] : 'go'); }
     log(s, ['you', text], now); you({ kind: 'told', to: s.agent, task: s.task, ws: s.ws, text });
-    const tr = s.task.tracks.find(tr => tr.session === s && !tr.done && !tr.goes); if (tr) { tr.extra.push(['say', `Got it: "${text}" I'll take that in and carry on.`]); tr.next = Math.min(tr.next, now + 1600); }
+    const tr = s.task.tracks.find(tr => tr.session === s && !tr.done && !tr.goes); if (tr) { tr.extra.push(['say', `Got it: "${text}" I'll take that in and carry on.`]); tr.next = Math.min(tr.next, now + 1600); } else log(s, ['say', `Got it: "${text}" I'll pass that on with the work.`], now + 1);
     hooks.change();
   }
 

@@ -5,8 +5,8 @@
 // role: what it can do in a workflow. rank: the lower one is picked first, and stands higher in the team. own: its CLI, empty for Auto.
 const AGENTS = [
   ['writer', 'Writer', '#8b4df0', 'write', 1, 'Writes tasks'], ['lead', 'Lead', '#e5303f', 'lead', 1, 'Leads the task'], ['developer', 'Developer', '#3b8df0', 'build', 2, 'Builds it'], ['tester', 'Tester', '#6fdc3a', 'test', 2, 'Proves it works'], ['reviewer', 'Reviewer', '#c07038', 'review', 2, 'Reviews the change'],
-  ['nova', 'Nova', '#ff8c1a', 'build', 2, 'Front-end developer', ''], ['atlas', 'Atlas', '#6a50d0', 'test', 3, 'Breaks things on purpose', 'codex'], ['juno', 'Juno', '#ff7a14', 'review', 3, 'Security review', 'gemini'], ['analyst', 'Analyst', '#4cc0f5', 'write', 1, 'Clarifies goals'],
-].map(([id, name, col, role, rank, title, own]) => makeAgent({ id, name, col, role, rank, title, own: own || '', built: own === undefined, rules: RULES[id], live: 6 }));
+  ['analyst', 'Analyst', '#4cc0f5', 'write', 1, 'Clarifies goals'],
+].map(([id, name, col, role, rank, title, own]) => makeAgent({ id, name, col, role, rank, title, own: own || '', built: own === undefined, rules: RULES[id], live: 2 }));
 function makeAgent(a) { return Object.defineProperty({ pic: a.id, off: false, tells: false, set: {}, ...a }, 'cli', { get() { return this.own || CFG.cli; } }); }
 const WORKSPACES = { api: 'API', web: 'Web' };
 
@@ -160,6 +160,22 @@ const WORK = {
       tests: jsTests(['a row has the title and the author', 'the toolbar keeps the day', 'an empty list says so']), commit: 'Say when there is nothing to show', built: 'Done, in one file.', saw: 'Every criterion holds, and the edges too.', look: 'Small, clear and tested. Good to merge.',
     },
   },
+  // The task that "See how it works" hands in.
+  gift: {
+    words: ['Customers can add a short note to a gift, and it is printed with the order.', ['A note of up to 200 letters is kept with the order.', 'The cart page has a field for it.']],
+    api: {
+      read: ['shop/orders.py', 24], find: 'An order is made in one place, so the note can be kept right there.', plan: 'One field on the order, cut at 200 letters, and the note in the printed order.',
+      code: ['shop/orders.py', 31, ['-def place(cart: Cart) -> Order:', '-    return Order(cart.lines)', '+def place(cart: Cart, note: str = "") -> Order:', '+    return Order(cart.lines, note=note.strip()[:NOTE_MAX])']],
+      proof: ['tests/test_orders.py', 22, ['+    def test_a_gift_note_is_kept(self):', '+        self.assertEqual(place(CART, " For Jo ").note, "For Jo")']],
+      tests: pyTests(8), commit: 'Keep a gift note with the order', built: 'The order keeps the note and prints it, up to 200 letters.', saw: 'Empty, very long and multi-line notes all print well.', look: 'Small and clear, and the limit has a name.',
+    },
+    web: {
+      read: ['src/cart.js', 16], find: 'The cart form has room for one more field above the button.', plan: 'A short text field with its limit, sent with the order.',
+      code: ['src/cart.js', 27, ['+  <label>Gift note', '+    <textarea name="note" maxlength="200" rows="2"></textarea>', '+  </label>']],
+      proof: ['test/cart.test.js', 8, ['+test("the cart has a field for a gift note", () => {', '+  assert.match(cart(), /name="note" maxlength="200"/);', '+});']],
+      tests: jsTests(['a row has the title and the author', 'the toolbar keeps the day', 'the cart has a field for a gift note']), commit: 'Add a gift note to the cart', built: 'The cart has a gift note field, and it goes along with the order.', saw: 'The field works with the keyboard and on a narrow screen.', look: 'It reads like the rest of the form. Good to merge.',
+    },
+  },
   // A task that the visitor hands in.
   yours: {
     web: {
@@ -190,12 +206,8 @@ const TASKS = [
   [24, 'Show the opening hours', 'feature', 2, 'hours', ['web'], 'The contact page says when the shop is open.', ['Today stands out.', 'Sunday says closed.']],
   [25, 'Search by ISBN', 'feature', 2, 'isbn', ['api'], 'A search for an ISBN finds that book.', ['It works with and without hyphens.']],
 ];
-// What comes into the queue when it runs dry, so there is always something to watch.
-const LATER = [
-  ['Say when a search finds nothing', 'change', 'small', ['web']],
-  ['Show an empty wish list kindly', 'feature', 'small', ['web']],
-  ['Explain an empty order history', 'change', 'small', ['web']],
-];
+// What comes into the queue when it runs dry, so there is always something to watch. Tako merges these by itself.
+const LATER = ['Say when a search finds nothing', 'Show an empty wish list kindly', 'Explain an empty order history', 'Say when a shelf is empty', 'Show a word when no book is on sale', 'Say when there are no reviews yet', 'Explain an empty gift list', 'Say when no order arrives today', 'Show a hint in an empty cart', 'Say when an author has one book'].map((t, i) => [t, i % 3 ? 'feature' : 'change', 'small', ['web']]);
 
 const QUESTIONS = {
   email: {
