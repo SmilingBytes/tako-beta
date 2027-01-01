@@ -1,6 +1,9 @@
-<img src="docs/images/logo.svg" alt="The Tako logo" width="140">
-
-# Tako beta
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tako-on-dark.svg">
+    <img src="docs/images/tako-on-light.svg" alt="Tako beta" width="340">
+  </picture>
+</h1>
 
 ![Tako: your AI dev team on the desktop](docs/images/banner.png)
 
