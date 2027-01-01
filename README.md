@@ -1,3 +1,5 @@
+<img src="docs/images/logo.svg" alt="The Tako logo" width="140">
+
 # Tako beta
 
 ![Tako: your AI dev team on the desktop](docs/images/banner.png)
