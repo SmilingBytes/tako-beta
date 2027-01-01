@@ -1,6 +1,7 @@
 # Installs the Tako beta on Windows, for people who were given a token. In PowerShell:
 #   $env:TAKO_TOKEN = "your-token"; irm https://raw.githubusercontent.com/smilingbytes/tako-beta/HEAD/install.ps1 | iex
-# Run it again to update. It needs no administrator.
+# It needs no administrator. It leaves the token where Tako finds it, and Tako updates itself from
+# then on.
 & {
     $ErrorActionPreference = "Stop"
     $ProgressPreference = "SilentlyContinue" # the bar makes downloads slow
@@ -57,6 +58,11 @@
         $aes.IV = Bytes $iv
         $setup = "$tmp\$name"
         [IO.File]::WriteAllBytes($setup, $aes.CreateDecryptor().TransformFinalBlock($locked, 0, $locked.Length))
+
+        # In Tako's own folder, which only this user can read, to open later updates with.
+        $data = if ($env:TAKO_HOME) { $env:TAKO_HOME } else { Join-Path $env:LOCALAPPDATA "Tako" }
+        New-Item -ItemType Directory -Force $data | Out-Null
+        [IO.File]::WriteAllText((Join-Path $data "invite.token"), $token)
 
         $run = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
         if ($run.ExitCode -ne 0) { throw "The installer ended with $($run.ExitCode)." }

@@ -15,6 +15,9 @@ Who is working on what, right now. Open it with Ctrl+1. [All screens](README.md)
 | Needs you | What waits for you, the longest wait first. You can answer right there |
 | Below | The last 7 days, what starts next and what happened last |
 
+When a new version of Tako is out, it shows at the top: `u` updates and `i` ignores it. More in
+[Updates](settings.md#updates).
+
 A light moves along a line while the agent works, and stands still in orange while it waits for you. The lines
 don't move when your system asks for reduced motion.
 

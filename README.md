@@ -48,7 +48,7 @@ OpenCode, omp or pi.
 - **Linux:** 64-bit Intel or AMD, glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later) and a Vulkan driver.
 - **macOS:** 11 or newer, Apple silicon or Intel.
 - **Windows:** 10 or 11.
-- **Update:** run the same command again. It needs no root and no administrator.
+- **Updates:** Tako installs them by itself when no agent works. **Settings › Updates** turns that off.
 - **Your token:** keep it to yourself, and don't put `TAKO_TOKEN` in your shell's settings. Tako uses that name for
   its agents.
 - **Releases:** the files there are locked, so use the command.

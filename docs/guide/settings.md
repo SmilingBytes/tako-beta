@@ -13,6 +13,7 @@ arrow, turn the mouse wheel over it, or press `h` and `l`.
 | 4 | [Keybindings](#keybindings) |
 | 5 | [Themes](#themes) |
 | 6 | [Data and daemon](#data-and-daemon) |
+| U | [Updates](#updates) |
 | 7 | [Task types](#task-types) |
 | 8 | [Workflows](#workflows) |
 | 9 | [Prompt templates](#prompt-templates) |
@@ -58,6 +59,26 @@ How takod, the part that runs your agents, is doing. `b` makes a backup, `e` exp
 takod. Old activity is kept for 90 days unless you change it.
 
 ![Data and daemon](../screenshots/settings-data.png)
+
+## Updates
+
+New versions of Tako come from its GitHub page. Tako looks for one when it starts and every 6 hours, tells you on the
+Dashboard and in Settings, and gets it in the background. It installs it when no agent works and you haven't used
+Tako for 10 minutes. The window closes and opens again, and your sessions come back as they were.
+
+![Updates](../screenshots/settings-updates.png)
+
+| Key | Does |
+| --- | --- |
+| u | Update now, where the news shows. When agents work, Tako asks whether to wait for them |
+| i | Ignore this version; the next one shows up again |
+| Space | Automatic updates on or off. Off, Tako only tells you and waits for your click |
+| c | Look for a new version now |
+| t | Change the invite token |
+
+Tako installs only what its maker signed, and backs your data up first. When a new version doesn't start, the old
+one comes back with your data as it was. A Tako from a `.deb` package, or one you built yourself, only tells you
+about a new version: update it the way you installed it.
 
 ## Task types
 

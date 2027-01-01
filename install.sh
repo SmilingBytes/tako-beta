@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the Tako beta on Linux or macOS, for people who were given a token:
 #   curl -fsSL https://raw.githubusercontent.com/smilingbytes/tako-beta/HEAD/install.sh | TAKO_TOKEN=your-token sh
-# Run it again to update. It needs no root.
+# It needs no root. It leaves the token where Tako finds it, and Tako updates itself from then on.
 set -eu
 
 say() { printf '%s\n' "$*"; }
@@ -67,12 +67,30 @@ main() {
     openssl enc -d -aes-256-cbc -K "$(derive encrypt)" -iv "$iv" -in "$tmp/$name.enc" -out "$tmp/$name" ||
         fail "Can't unlock the download. Nothing was installed."
 
+    keep_token
     if [ "$system" = macos ]; then
         install_mac
     else
         tar -xzf "$tmp/$name" -C "$tmp"
         sh "$tmp/${name%.tar.gz}/install.sh" </dev/null
     fi
+}
+
+# In Tako's own folder, for this user only, to open later updates with.
+keep_token() {
+    if [ -n "${TAKO_HOME:-}" ]; then
+        data=$TAKO_HOME
+    elif [ "$system" = macos ]; then
+        data="$HOME/Library/Application Support/Tako"
+    else
+        data="${XDG_DATA_HOME:-"$HOME/.local/share"}/tako"
+    fi
+    (
+        umask 077
+        mkdir -p "$data"
+        printf '%s' "$token" >"$data/invite.token"
+    )
+    chmod 600 "$data/invite.token"
 }
 
 install_mac() {
