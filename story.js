@@ -2,28 +2,13 @@
 // Everything here is invented. No AI runs on this page.
 'use strict';
 
+// role: what it can do in a workflow. rank: the lower one is picked first, and stands higher in the team. own: its CLI, empty for Auto.
 const AGENTS = [
-  { id: 'writer', name: 'Writer', col: '#8b4df0', cli: 'claude' },
-  { id: 'lead', name: 'Lead', col: '#e5303f', cli: 'claude' },
-  { id: 'developer', name: 'Developer', col: '#3b8df0', cli: 'claude' },
-  { id: 'tester', name: 'Tester', col: '#6fdc3a', cli: 'claude' },
-  { id: 'reviewer', name: 'Reviewer', col: '#c07038', cli: 'claude' },
-  { id: 'nova', name: 'Nova', col: '#ff8c1a', cli: 'claude' },
-  { id: 'atlas', name: 'Atlas', col: '#6a50d0', cli: 'codex' },
-  { id: 'juno', name: 'Juno', col: '#ff7a14', cli: 'gemini' },
-  { id: 'analyst', name: 'Analyst', col: '#4cc0f5', cli: 'claude' },
-];
-const CLIS = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI' };
+  ['writer', 'Writer', '#8b4df0', 'write', 1, 'Writes tasks'], ['lead', 'Lead', '#e5303f', 'lead', 1, 'Leads the task'], ['developer', 'Developer', '#3b8df0', 'build', 2, 'Builds it'], ['tester', 'Tester', '#6fdc3a', 'test', 2, 'Proves it works'], ['reviewer', 'Reviewer', '#c07038', 'review', 2, 'Reviews the change'],
+  ['nova', 'Nova', '#ff8c1a', 'build', 2, 'Front-end developer', ''], ['atlas', 'Atlas', '#6a50d0', 'test', 3, 'Breaks things on purpose', 'codex'], ['juno', 'Juno', '#ff7a14', 'review', 3, 'Security review', 'gemini'], ['analyst', 'Analyst', '#4cc0f5', 'write', 1, 'Clarifies goals'],
+].map(([id, name, col, role, rank, title, own]) => makeAgent({ id, name, col, role, rank, title, own: own || '', built: own === undefined, rules: RULES[id], live: 6 }));
+function makeAgent(a) { return Object.defineProperty({ pic: a.id, off: false, tells: false, set: {}, ...a }, 'cli', { get() { return this.own || CFG.cli; } }); }
 const WORKSPACES = { api: 'API', web: 'Web' };
-
-// Who can take a stage. The first one who is free gets it.
-const ROLES = { lead: ['lead'], build: ['developer', 'nova'], test: ['tester', 'atlas'], review: ['reviewer', 'juno'] };
-const FLOWS = {
-  feature: [['Analyze', 'lead'], ['Plan', 'lead'], ['Build', 'build'], ['Test', 'test'], ['Review', 'review'], ['Validate', 'test']],
-  change: [['Analyze', 'lead'], ['Plan', 'lead'], ['Build', 'build'], ['Test', 'test'], ['Review', 'review']],
-  bug: [['Reproduce', 'test'], ['Analyze', 'lead'], ['Build', 'build'], ['Test', 'test'], ['Review', 'review']],
-};
-const TYPES = { feature: ['sparkles', 'Feature', 'Standard Development'], change: ['wrench', 'Refactor', 'Refactor'], bug: ['bug', 'Bug fix', 'Bug fix'] };
 
 const pyTests = (n, bad) => bad
   ? ['.'.repeat(n - 1) + 'F', bad, `Ran ${n} tests in 0.001s`, 'FAILED (failures=1)']
@@ -217,6 +202,26 @@ const QUESTIONS = {
     text: 'Should a customer get an email when their account is locked?',
     why: 'The lock itself is right. But someone else can now lock a customer out on purpose, and the customer should probably hear about it.',
     options: [['Yes: send one', 'back'], ['No: the page is enough', 'go']],
+  },
+  plan: {
+    text: 'Does this plan look right?',
+    why: 'You asked to see every step, so nobody builds before you say yes. You can also write what should be different.',
+    options: [['Yes: build it', 'go']],
+  },
+  gate: {
+    text: 'Can this go on?',
+    why: 'This workflow has a Human Approval stage here, so it waits for your yes.',
+    options: [['Yes: go on', 'go']],
+  },
+  goal: {
+    text: 'What matters most here?',
+    why: 'You chose “Asks me first”. A short answer is enough, and then the Writer writes the task.',
+    options: [['Keep it as small as possible', 'go'], ['Cover the edges too', 'go']],
+  },
+  task: {
+    text: 'Should the team start on this task?',
+    why: 'You asked to see every step. Read the goal and the checks on the task, then say yes.',
+    options: [['Yes: start', 'go'], ['Keep it in the backlog', 'skip']],
   },
   sender: {
     text: 'Which address should receipts come from? The shop sends no mail yet.',

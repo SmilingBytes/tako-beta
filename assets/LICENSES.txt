@@ -5,5 +5,5 @@ Fonts
   Inter and JetBrains Mono are under the SIL Open Font License 1.1: https://openfontlicense.org
 
 Logos of the agent CLIs
-  claude.svg, codex.svg, gemini.svg: from Lobe Icons, MIT License, Copyright (c) LobeHub (https://github.com/lobehub/lobe-icons).
+  claude.svg, codex.svg, gemini.svg, opencode.svg, pi.svg: from Lobe Icons, MIT License, Copyright (c) LobeHub (https://github.com/lobehub/lobe-icons).
   The logos are trademarks of their owners. They are here only to name the tools that Tako runs.
